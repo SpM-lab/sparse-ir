@@ -55,6 +55,9 @@ exclude_patterns = [
 
 html_theme = "sphinx_rtd_theme"
 
+# Serve the agent index at the documentation-site root as /llms.txt.
+html_extra_path = ["llms.txt"]
+
 # Navigation banner shared by the sparse-ir documentation sites; the links are
 # maintained in SpM-lab/SpM-lab.github.io.
 html_js_files = [

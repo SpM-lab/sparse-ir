@@ -16,6 +16,7 @@ doc/*build*/
 !/.github/
 !/.conda/
 !/.dev/
+!/.agents/
 !/.editorconfig
 !/.readthedocs.yaml
 

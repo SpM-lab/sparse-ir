@@ -1,0 +1,94 @@
+# sparse-ir for Python
+
+> `sparse-ir` is the Python package (`import sparse_ir`) for compact, sparse
+> representations of imaginary-time Green's functions in many-body physics: the
+> intermediate representation (IR) basis, sparse sampling in imaginary time and
+> Matsubara frequency, the discrete Lehmann representation (DLR), and the
+> singular value expansion (SVE) of the analytic-continuation kernel. It is a
+> pure-Python wrapper around the `libsparseir` C library supplied by the
+> `pylibsparseir` package.
+
+## Conventions you must know before writing code
+
+- **The function axis comes first.** `basis.u(tau)`, `basis.v(omega)` and
+  `basis.uhat(n)` return shape `(basis.size,) + np.shape(x)`. Thus
+  `basis.u(tau_array).T @ gl` and `gl @ basis.u(tau_array)` both give values at
+  `tau_array`; `basis.u[l](tau)` selects one function. A scalar argument returns
+  shape `(basis.size,)`.
+- **Matsubara arguments are reduced frequencies, not angular frequencies.**
+  Pass the integer `n = beta * nu / pi` (odd for fermions, even for bosons,
+  including `n = 0` for bosons). This is not the ordinary Matsubara index `m`;
+  `n = 2*m + 1` for fermions and `n = 2*m` for bosons. Non-integral or
+  wrong-parity values raise `ValueError`; they are never rounded or adjusted.
+- **`MatsubaraSampling(..., positive_only=True)` assumes real IR
+  coefficients.** It samples only `n >= 0` and assumes
+  `G(-i nu) = conj(G(i nu))`, equivalently a real function in imaginary time.
+  `evaluate()` rejects genuinely complex coefficients, but `fit()` cannot detect
+  violating data: it silently fits values that do not satisfy the symmetry.
+  Use `positive_only=False` for complex or unsymmetric data. The default is
+  `False`.
+- **Sampling transforms act along one axis.** `evaluate(values, axis=0)` and
+  `fit(values, axis=0)` replace the selected axis by the sampling-point axis or
+  the basis-size axis, respectively. Pass `axis=-1` for batch-last arrays.
+  The C boundary expects row-major contiguous buffers, but the wrapper
+  normalizes input (`float64`/`complex128`; `int64` for `n`) and copies
+  non-contiguous data, so Python callers need not pre-convert layout.
+- **Imaginary time is in `[-beta, beta]` (physical domain `[0, beta]`), with
+  one-sided endpoints.** Negative times follow
+  `G(tau) = (-1)^zeta G(tau + beta)` (`zeta = 1` for fermions, `0` for
+  bosons). `+0.0` means `0+`, `beta` means `beta-`, `-0.0` means `0-`, and
+  `-beta` means `(-beta)+`. Since `0.0 == -0.0`, they count as duplicate
+  sampling points and cannot both be supplied. Default tau points lie in
+  `(0, beta)` unless `use_positive_taus=False`, which unfolds them to
+  `(-beta/2, beta/2]`.
+- **Sampling points keep the caller's order.** `TauSampling.sampling_points` and
+  `MatsubaraSampling.sampling_points` are the given points (the Matsubara class
+  reorders internally but restores the caller's order in `evaluate`/`fit`).
+  `evaluate()` output and `fit()` input therefore follow that order.
+- **dtypes are widened, not preserved narrowly.** `TauSampling` returns
+  `float64` for real input and `complex128` for complex input.
+  `MatsubaraSampling.evaluate`/`fit` always return `complex128`; with
+  `positive_only=True` the fitted coefficients are real but still returned as
+  `complex128` with an exactly zero imaginary part.
+- **`eps` is a relative singular-value cutoff, not an absolute error.**
+  `FiniteTempBasis(..., eps=...)` keeps `S_l/S_0 >= eps` (default: machine
+  epsilon) and may additionally be limited by `max_size`. `basis.accuracy` is
+  `S_L/S_0`, the first discarded singular value, not `eps` itself and not an
+  absolute error. `wmax` must cover the spectral support; `Lambda = beta*wmax`
+  (`basis.lambda_`) controls the basis size and conditioning.
+- **Fermionic and bosonic bases share functions; only `uhat` differs.** For the
+  same `beta`, `wmax` and kernel, `u`, `v` and `s` are identical for `'F'` and
+  `'B'`. The spectral weight is `rho = A` for fermions and
+  `rho = A/tanh(beta*omega/2)` for bosons, with
+  `G(tau) = -<T c(tau) c^dagger(0)>` for both.
+- **A DLR is a different basis, not a view of the IR.** Build
+  `DiscreteLehmannRepresentation(basis)` from a `FiniteTempBasis`; its
+  `u`/`uhat` are the DLR functions (poles at the roots of `V_L` by default),
+  and its coefficients are DLR coefficients. Use `from_IR`/`to_IR` to convert
+  coefficients. Its `significance` is all ones and its `accuracy` is inherited
+  from the underlying IR basis; the default pole choice is a heuristic.
+- **Basis construction computes an SVE.** Reuse it with
+  `FiniteTempBasis(..., sve_result=...)` or pass the same result to
+  `finite_temp_bases(beta, wmax, eps, sve_result=...)`. Without an explicit
+  `sve_result`, each basis computes its own SVE (even in `finite_temp_bases`).
+  Reusing avoids paying for the same SVE twice. `basis[:n]` truncates to the
+  first `n` functions, and `LogisticKernel(beta*wmax)` is the default kernel for
+  both statistics.
+
+## Recipes and references
+
+- [README](https://github.com/SpM-lab/sparse-ir/blob/mainline/README.rst): Installation, a complete GF(2) example, and the notation summary.
+- [API documentation](https://sparse-ir.readthedocs.io/en/latest/): Sphinx API reference for the public classes.
+- [IR basis](https://sparse-ir.readthedocs.io/en/latest/basis.html): `FiniteTempBasis`, its functions, singular values, accuracy, and truncation.
+- [Sparse sampling](https://sparse-ir.readthedocs.io/en/latest/sampling.html): `TauSampling` and `MatsubaraSampling`, `evaluate`/`fit`, and shape conventions.
+- [Kernels](https://sparse-ir.readthedocs.io/en/latest/kernels.html): The logistic kernel and the deprecated regularized Bose kernel.
+- [Other bases](https://sparse-ir.readthedocs.io/en/latest/otherbases.html): The DLR and the `AbstractBasis` interface.
+- [Tutorial](https://spm-lab.github.io/sparse-ir-tutorial/): Self-contained notebooks for GF(2), GW, Eliashberg, FLEX, and related methods.
+- [Notation and conventions](https://spm-lab.github.io/sparse-ir-doc/src/notation.html): The shared definitions used by the Python, Julia, and C libraries.
+- [IR, DLR and MiniPole](https://spm-lab.github.io/sparse-ir-doc/src/history_comparison.html): How the three representations relate.
+
+## Agent usage
+
+- [AGENTS.md](https://github.com/SpM-lab/sparse-ir/blob/mainline/AGENTS.md): Repository entry point for coding agents, including the shared SpM-lab rules.
+- [REPOSITORY_RULES.md](https://github.com/SpM-lab/sparse-ir/blob/mainline/REPOSITORY_RULES.md): Verified package layout, native-library loading, dev setup, tests, and CI entry points.
+- [Python usage skill](https://github.com/SpM-lab/sparse-ir/blob/mainline/.agents/skills/sparse-ir-python-usage/SKILL.md): A short task-oriented guide to choosing IR vs DLR and avoiding the pitfalls above.

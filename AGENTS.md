@@ -11,6 +11,11 @@ code in this repository.
 `poly.py`, `augment.py`, `basis_set.py`) built on top of the `libsparseir` C
 library, called through `ctypes` via the `pylibsparseir` package.
 
+For the downstream-facing, compact index (physics conventions, silent-failure
+pitfalls, API and tutorial links), see [`doc/llms.txt`](doc/llms.txt). This
+file is the entry point for working *on* the repository; `CLAUDE.md` is a thin
+pointer to it.
+
 ## Shared Rules
 
 Read the SpM-lab shared agent rules before making changes:
@@ -33,6 +38,13 @@ If network access is unavailable, look for a sibling checkout at
 
 See [`REPOSITORY_RULES.md`](REPOSITORY_RULES.md) for this repository's
 verified layout, native-library loading, dev setup, and test/CI commands.
+
+## Agent Skills
+
+- [`.agents/skills/sparse-ir-python-usage/SKILL.md`](.agents/skills/sparse-ir-python-usage/SKILL.md)
+  — task-oriented guidance for downstream agents writing Python code with
+  sparse-ir: choosing IR vs DLR, sampling, fit/evaluate shapes, and the
+  `positive_only` and reduced-Matsubara-index pitfalls.
 
 ## Releases
 

@@ -84,6 +84,18 @@ There is also a `Julia library`_ and (currently somewhat restricted)
 .. _Julia library: https://github.com/SpM-lab/SparseIR.jl
 .. _C library with Fortran bindings: https://github.com/SpM-lab/sparse-ir-rs
 
+Using an AI coding agent
+------------------------
+Coding agents and LLM-based tools can start from the compact
+`llms.txt <https://sparse-ir.readthedocs.io/en/latest/llms.txt>`_ index
+(source: `doc/llms.txt`_). It summarises the physics conventions and
+silent-failure pitfalls, and links to the API reference, tutorial, and an
+agent skill. Repository-level guidance for agents contributing to this package
+is in `AGENTS.md`_ (with `CLAUDE.md` as a thin pointer).
+
+.. _doc/llms.txt: https://github.com/SpM-lab/sparse-ir/blob/mainline/doc/llms.txt
+.. _AGENTS.md: https://github.com/SpM-lab/sparse-ir/blob/mainline/AGENTS.md
+
 Getting started
 ---------------
 Here is a full second-order perturbation theory solver (GF(2)) in a few
