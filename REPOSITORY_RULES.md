@@ -12,7 +12,9 @@ affected area.
 `sparse-ir` is a pure-Python wrapper around the `libsparseir` C library. It
 does not vendor or build the C library itself; the native binding layer is
 supplied by the separate `pylibsparseir` package (a `pyproject.toml`
-dependency, currently pinned as `pylibsparseir>=0.8.3,<0.13.0`).
+dependency; the authoritative version range is in `pyproject.toml` and
+`.conda/meta.yaml`, kept in sync by
+`check_libsparseir_version_consistency.py`).
 
 ## Package Layout
 
