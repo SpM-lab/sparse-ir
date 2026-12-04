@@ -26,7 +26,9 @@
   `evaluate()` rejects genuinely complex coefficients, but `fit()` cannot detect
   violating data: it silently fits values that do not satisfy the symmetry.
   Use `positive_only=False` for complex or unsymmetric data. The default is
-  `False`.
+  `False`. With `positive_only=True`, `MatsubaraSampling.cond` is a
+  Python-side real least-squares condition number `cond([Re A; Im A])`, not
+  the (smaller) complex condition number the C library reports.
 - **Sampling transforms act along one axis.** `evaluate(values, axis=0)` and
   `fit(values, axis=0)` replace the selected axis by the sampling-point axis or
   the basis-size axis, respectively. Pass `axis=-1` for batch-last arrays.

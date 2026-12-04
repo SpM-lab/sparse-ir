@@ -10,8 +10,9 @@ description: Use when writing, reviewing, or debugging Python code that uses spa
 `MatsubaraSampling`, `DiscreteLehmannRepresentation`, `finite_temp_bases`,
 and the kernel/SVE helpers in `sparse_ir.__all__`.
 
-Read the repository's [`llms.txt`](../../../doc/llms.txt) for the compact list
-of conventions that cause silent errors.
+Read the repository's
+[`llms.txt`](https://github.com/SpM-lab/sparse-ir/blob/mainline/doc/llms.txt)
+for the compact list of conventions that cause silent errors.
 
 ## Choose the representation
 
@@ -25,8 +26,10 @@ of conventions that cause silent errors.
   them.
 - **SVE** (`SVEResult`, `compute`): usually reached through a basis. Reuse a
   `sve_result` (or pass the same one to `finite_temp_bases`) when constructing
-  several bases with the same `beta`, `wmax`, `eps`, and kernel. Without it,
-  each basis computes its own SVE.
+  several bases with the same kernel type and `lambda_ = beta*wmax`. The check
+  does not require the same `beta`, `wmax` or `eps`: a different `beta`/`wmax`
+  split with the same product and a different `eps` are accepted (a looser
+  `eps` only limits the basis). Without it, each basis computes its own SVE.
 
 ## Minimal IR workflow
 
@@ -111,7 +114,7 @@ heuristic; `dlr.accuracy` is inherited from the underlying IR basis.
 
 ## References
 
-- [llms.txt](../../../doc/llms.txt) — compact conventions and curated links.
+- [llms.txt](https://github.com/SpM-lab/sparse-ir/blob/mainline/doc/llms.txt) — compact conventions and curated links.
 - [README](https://github.com/SpM-lab/sparse-ir/blob/mainline/README.rst) — install and a GF(2) example.
 - [API documentation](https://sparse-ir.readthedocs.io/en/latest/) — generated class reference.
 - [Tutorial](https://spm-lab.github.io/sparse-ir-tutorial/) — complete many-body workflows.

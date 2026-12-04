@@ -8,3 +8,5 @@ Claude Code finds the same entry point.
 For library-usage guidance rather than contributing to this repository, see
 [`doc/llms.txt`](doc/llms.txt) and the
 [Python usage skill](.agents/skills/sparse-ir-python-usage/SKILL.md).
+
+@AGENTS.md
