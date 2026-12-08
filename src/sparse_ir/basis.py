@@ -7,7 +7,14 @@ from typing import Optional
 import numpy as np
 
 from . import _util
+from ._threadpool import (
+    ThreadPool,
+    basis_new_threadpool,
+    sve_result_new_threadpool,
+    validate_nthreads,
+)
 from pylibsparseir.core import (
+    _lib,
     basis_new,
     basis_get_svals,
     basis_get_u,
@@ -106,6 +113,7 @@ class FiniteTempBasis(AbstractBasis):
         max_size: Optional[int] = None,
         kernel: Optional[AbstractKernel] = None,
         sve_result: Optional[SVEResult] = None,
+        nthreads: Optional[int] = None,
     ):
         """
         Initialize finite temperature basis.
@@ -134,6 +142,11 @@ class FiniteTempBasis(AbstractBasis):
             requires ``statistics='B'``.
         sve_result : SVEResult, optional
             Precomputed SVE of the kernel. If not given, the SVE is computed.
+        nthreads : int, optional
+            Number of worker threads to use via ``spir_threadpool_new`` and
+            ``spir_sve_result_new_threadpool`` / ``spir_basis_new_threadpool``
+            (must be in ``1..=1024``).  When ``None`` (default), uses the
+            serial ``spir_sve_result_new`` / ``spir_basis_new`` entry points.
         """
         if statistics not in ('F', 'B'):
             raise ValueError(
@@ -150,6 +163,9 @@ class FiniteTempBasis(AbstractBasis):
         if max_size is not None and max_size != -1 and not max_size >= 1:
             raise ValueError(
                 f"max_size must be None, -1 or a positive integer, got {max_size!r}")
+        validated_nthreads = (
+            None if nthreads is None else validate_nthreads(nthreads)
+        )
 
         self._statistics = statistics
         self._beta = beta
@@ -173,22 +189,48 @@ class FiniteTempBasis(AbstractBasis):
         else:
             self._kernel = LogisticKernel(self._lambda)
 
-        # Compute SVE if not provided
-        if sve_result is None:
-            self._sve = SVEResult(self._kernel, eps)
-        else:
+        if sve_result is not None:
             _check_sve_result(sve_result, self._kernel)
-            self._sve = sve_result
 
-        # Create basis
+        # Create basis (and SVE if not provided)
         stats_int = (
             SPIR_STATISTICS_FERMIONIC if statistics == 'F'
             else SPIR_STATISTICS_BOSONIC
         )
-        self._ptr = basis_new(
-            stats_int, self._beta, self._wmax, self._eps,
-            self._kernel._ptr, self._sve._ptr, max_size
-        )
+        if validated_nthreads is None:
+            if sve_result is None:
+                self._sve = SVEResult(self._kernel, eps)
+            else:
+                self._sve = sve_result
+            self._ptr = basis_new(
+                stats_int, self._beta, self._wmax, self._eps,
+                self._kernel._ptr, self._sve._ptr, max_size
+            )
+        else:
+            with ThreadPool(validated_nthreads) as pool:
+                if sve_result is None:
+                    sve_ptr = sve_result_new_threadpool(
+                        self._kernel._ptr,
+                        eps,
+                        pool=pool,
+                        nthreads=validated_nthreads,
+                    )
+                    self._sve = SVEResult._from_ptr(
+                        self._kernel, eps, -1, -1, sve_ptr
+                    )
+                else:
+                    self._sve = sve_result
+                self._ptr = basis_new_threadpool(
+                    stats_int,
+                    self._beta,
+                    self._wmax,
+                    self._eps,
+                    self._kernel._ptr,
+                    self._sve._ptr,
+                    max_size,
+                    pool=pool,
+                    nthreads=validated_nthreads,
+                )
 
         u_funcs = FunctionSet(basis_get_u(self._ptr))
         v_funcs = FunctionSet(basis_get_v(self._ptr))
@@ -204,6 +246,11 @@ class FiniteTempBasis(AbstractBasis):
         self._v = PiecewiseLegendrePolyVector(v_funcs, -self._wmax, self._wmax, 
                                             0.0)
         self._uhat = PiecewiseLegendrePolyFTVector(uhat_funcs)
+
+    def __del__(self):
+        """Clean up basis resources."""
+        if hasattr(self, '_ptr') and self._ptr:
+            _util.release_handle(self._ptr, _lib.spir_basis_release)
 
     @property
     def statistics(self):
@@ -467,7 +514,14 @@ def _check_sve_result(sve_result, kernel):
             f"the basis has beta * wmax = {kernel.lambda_!r}")
 
 
-def finite_temp_bases(beta, wmax, eps=None, sve_result=None):
+def finite_temp_bases(
+    beta,
+    wmax,
+    eps=None,
+    sve_result=None,
+    *,
+    nthreads: Optional[int] = None,
+):
     """Construct FiniteTempBasis objects for fermion and bosons
 
     Construct FiniteTempBasis objects for fermion and bosons with the same
@@ -479,6 +533,10 @@ def finite_temp_bases(beta, wmax, eps=None, sve_result=None):
     Returns:
         tuple: ``(fermion_basis, boson_basis)``
     """
-    fermion_basis = FiniteTempBasis('F', beta, wmax, eps, sve_result=sve_result)
-    boson_basis = FiniteTempBasis('B', beta, wmax, eps, sve_result=sve_result)
+    fermion_basis = FiniteTempBasis(
+        'F', beta, wmax, eps, sve_result=sve_result, nthreads=nthreads
+    )
+    boson_basis = FiniteTempBasis(
+        'B', beta, wmax, eps, sve_result=sve_result, nthreads=nthreads
+    )
     return fermion_basis, boson_basis
