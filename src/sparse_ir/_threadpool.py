@@ -16,7 +16,6 @@ from pylibsparseir import core as _core
 from pylibsparseir import ctypes_wrapper as _ctypes_wrapper
 from pylibsparseir.constants import (
     COMPUTATION_SUCCESS,
-    INVALID_ARGUMENT,
     SPIR_TWORK_FLOAT64X2,
 )
 from pylibsparseir.core import _lib
@@ -125,7 +124,7 @@ def validate_nthreads(nthreads) -> int:
     """Validate ``nthreads`` and return a Python ``int`` in ``1..=1024``."""
     if isinstance(nthreads, bool) or not isinstance(nthreads, numbers.Integral):
         raise TypeError(
-            f"nthreads must be an integer or None, got {nthreads!r}"
+            f"nthreads must be an integer, got {nthreads!r}"
         )
     n = int(nthreads)
     if n <= 0 or n > MAX_NTHREADS:
@@ -136,11 +135,8 @@ def validate_nthreads(nthreads) -> int:
 
 
 def _check_status(status: int, message: str):
-    if status == COMPUTATION_SUCCESS:
-        return
-    if status == INVALID_ARGUMENT:
-        raise ValueError(f"{message}: invalid argument (status {status})")
-    raise RuntimeError(f"{message}: status {status}")
+    if status != COMPUTATION_SUCCESS:
+        raise RuntimeError(f"{message}: status {status}")
 
 
 def _adopt_handle(handle_cls_name: str, raw, lib_override):
@@ -153,11 +149,13 @@ def _adopt_handle(handle_cls_name: str, raw, lib_override):
 
 
 class ThreadPool:
-    """Owning wrapper for a ``spir_threadpool`` handle.
+    """Internal owning wrapper for a ``spir_threadpool`` handle.
 
-    Use as a context manager (``with ThreadPool(n) as pool:``) for
-    deterministic destruction.  A ``weakref.finalize`` guard also destroys the
-    underlying pool if ``close()`` is not called explicitly.
+    This class is a private implementation detail of the ``nthreads`` support
+    on SVE and basis constructors, not part of the public ``sparse_ir`` API.
+    It supports the context-manager protocol for deterministic destruction and
+    registers a ``weakref.finalize`` guard so the underlying C pool is still
+    destroyed if ``close()`` is not called.
     """
 
     __slots__ = ("_raw", "_lib", "_finalizer", "__weakref__")

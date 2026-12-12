@@ -31,6 +31,7 @@ src/sparse_ir/
   augment.py     AugmentedBasis and augmentation helpers
   poly.py        polynomial interpolation utilities
   _gauss.py      Gauss quadrature helpers
+  _threadpool.py internal thread-pool bindings for nthreads
   _util.py       internal utilities
 ```
 

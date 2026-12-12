@@ -4,7 +4,7 @@
 """
 Tests for thread-pool SVE / basis construction (SpM-lab/sparse-ir-rs#414).
 """
-from ctypes import byref, c_double, c_int, c_int32, c_void_p
+from ctypes import POINTER, byref, c_double, c_int, c_int32, c_void_p
 import gc
 import sys
 
@@ -53,17 +53,24 @@ def test_threadpool_prototype_table_matches_c_header():
         else:
             assert restype is not None
 
-    # Spot-check scalar parameter types on the two *_threadpool constructors.
+    # Check scalar and pointer parameter types on the two *_threadpool constructors.
     _, sve_args = tp.THREADPOOL_PROTOTYPES["spir_sve_result_new_threadpool"]
+    assert sve_args[0] is tp._KERNEL_PTR
     assert sve_args[1] is c_double
     assert sve_args[2:5] == [c_int, c_int, c_int]
+    assert sve_args[5] is tp._THREADPOOL_PTR
     assert sve_args[6] is c_int
+    assert sve_args[7] is POINTER(c_int)
 
     _, basis_args = tp.THREADPOOL_PROTOTYPES["spir_basis_new_threadpool"]
     assert basis_args[0] is c_int
     assert basis_args[1:4] == [c_double, c_double, c_double]
+    assert basis_args[4] is tp._KERNEL_PTR
+    assert basis_args[5] is tp._SVE_PTR
     assert basis_args[6] is c_int
+    assert basis_args[7] is tp._THREADPOOL_PTR
     assert basis_args[8] is c_int
+    assert basis_args[9] is POINTER(c_int)
 
     assert tp.THREADPOOL_PROTOTYPES["spir_threadpool_is_assigned"][0] is c_int32
 
@@ -96,6 +103,11 @@ def test_invalid_nthreads_type_raises(bad):
         sparse_ir.SVEResult(kernel, 1e-6, nthreads=bad)
     with pytest.raises(TypeError, match="nthreads"):
         sparse_ir.FiniteTempBasis("F", 10.0, 1.0, 1e-6, nthreads=bad)
+
+
+def test_validate_nthreads_rejects_none():
+    with pytest.raises(TypeError, match=r"^nthreads must be an integer, got None$"):
+        tp.validate_nthreads(None)
 
 
 def test_nthreads_none_matches_default_serial():
@@ -147,7 +159,9 @@ class _FakeThreadPoolLib:
     def __init__(self, *, new_status=COMPUTATION_SUCCESS,
                  sve_status=COMPUTATION_SUCCESS,
                  basis_status=COMPUTATION_SUCCESS,
-                 return_null_pool=False):
+                 return_null_pool=False,
+                 return_null_sve=False,
+                 return_null_basis=False):
         self.destroyed = []
         self.calls = []
         self._next_handle = 100
@@ -156,6 +170,8 @@ class _FakeThreadPoolLib:
         self._sve_status = sve_status
         self._basis_status = basis_status
         self._return_null_pool = return_null_pool
+        self._return_null_sve = return_null_sve
+        self._return_null_basis = return_null_basis
 
         self.spir_threadpool_new = _FakeCFunc(self._pool_new)
         self.spir_threadpool_destroy = _FakeCFunc(self._pool_destroy)
@@ -191,7 +207,7 @@ class _FakeThreadPoolLib:
         self.calls.append(("sve_tp", eps.value, lmax.value, n_gauss.value,
                            twork.value, pool._as_parameter_.value, nthreads.value))
         status_ref._obj.value = self._sve_status
-        if self._sve_status != COMPUTATION_SUCCESS:
+        if self._sve_status != COMPUTATION_SUCCESS or self._return_null_sve:
             return c_void_p(0)
         return c_void_p(9001)
 
@@ -201,7 +217,7 @@ class _FakeThreadPoolLib:
                            eps.value, max_size.value, pool._as_parameter_.value,
                            nthreads.value))
         status_ref._obj.value = self._basis_status
-        if self._basis_status != COMPUTATION_SUCCESS:
+        if self._basis_status != COMPUTATION_SUCCESS or self._return_null_basis:
             return c_void_p(0)
         return c_void_p(9002)
 
@@ -261,7 +277,7 @@ def test_threadpool_mock_gc_finalizer(monkeypatch):
 
 
 def test_threadpool_mock_error_statuses():
-    with pytest.raises(ValueError, match="-6"):
+    with pytest.raises(RuntimeError, match="-6"):
         tp.ThreadPool(2, _lib_override=_FakeThreadPoolLib(new_status=INVALID_ARGUMENT))
     with pytest.raises(RuntimeError, match="-7"):
         tp.ThreadPool(2, _lib_override=_FakeThreadPoolLib(new_status=INTERNAL_ERROR))
@@ -270,7 +286,7 @@ def test_threadpool_mock_error_statuses():
 
     fake_sve_err = _FakeThreadPoolLib(sve_status=INVALID_ARGUMENT)
     with tp.ThreadPool(2, _lib_override=fake_sve_err) as pool:
-        with pytest.raises(ValueError, match="-6"):
+        with pytest.raises(RuntimeError, match="-6"):
             tp.sve_result_new_threadpool(
                 None, 1e-6, pool=pool, nthreads=2, _lib_override=fake_sve_err
             )
@@ -284,6 +300,62 @@ def test_threadpool_mock_error_statuses():
                 pool=pool, nthreads=2, _lib_override=fake_basis_err
             )
     assert fake_basis_err.destroyed == [100]
+
+
+def test_threadpool_mock_handle_adoption(monkeypatch):
+    adopted_sve = []
+    adopted_basis = []
+
+    class _StubSVEHandle:
+        def __init__(self, raw):
+            self.raw = raw
+            adopted_sve.append(raw)
+
+    class _StubBasisHandle:
+        def __init__(self, raw):
+            self.raw = raw
+            adopted_basis.append(raw)
+
+    fake = _FakeThreadPoolLib()
+    monkeypatch.setattr(tp, "_lib", fake)
+    monkeypatch.setattr(tp._core, "SVEResultHandle", _StubSVEHandle, raising=False)
+    monkeypatch.setattr(tp._core, "BasisHandle", _StubBasisHandle, raising=False)
+
+    with tp.ThreadPool(2) as pool:
+        sve_handle = tp.sve_result_new_threadpool(
+            None, 1e-6, pool=pool, nthreads=2, _lib_override=None
+        )
+        assert isinstance(sve_handle, _StubSVEHandle)
+        assert sve_handle.raw.value == 9001
+
+        basis_handle = tp.basis_new_threadpool(
+            SPIR_STATISTICS_FERMIONIC, 10.0, 1.0, 1e-6, None, sve_handle, -1,
+            pool=pool, nthreads=2, _lib_override=None,
+        )
+        assert isinstance(basis_handle, _StubBasisHandle)
+        assert basis_handle.raw.value == 9002
+
+    assert len(adopted_sve) == 1
+    assert len(adopted_basis) == 1
+    assert fake.destroyed == [100]
+
+    # NULL handles must raise RuntimeError and never be adopted.
+    fake_null = _FakeThreadPoolLib(return_null_sve=True, return_null_basis=True)
+    monkeypatch.setattr(tp, "_lib", fake_null)
+    with tp.ThreadPool(2) as pool:
+        with pytest.raises(RuntimeError, match="null handle"):
+            tp.sve_result_new_threadpool(
+                None, 1e-6, pool=pool, nthreads=2, _lib_override=None
+            )
+        with pytest.raises(RuntimeError, match="null handle"):
+            tp.basis_new_threadpool(
+                SPIR_STATISTICS_FERMIONIC, 10.0, 1.0, 1e-6, None, None, -1,
+                pool=pool, nthreads=2, _lib_override=None,
+            )
+
+    assert len(adopted_sve) == 1
+    assert len(adopted_basis) == 1
+    assert fake_null.destroyed == [100]
 
 
 # ---------------------------------------------------------------------------
