@@ -7,6 +7,8 @@ This module provides a convenience class that holds both fermionic and bosonic
 bases along with their associated sampling objects.
 """
 
+from typing import Optional
+
 from .basis import FiniteTempBasis, finite_temp_bases
 from .sampling import TauSampling, MatsubaraSampling
 
@@ -34,7 +36,16 @@ class FiniteTempBasisSet:
         Sparse sampling for Matsubara frequency & boson
     """
     
-    def __init__(self, beta, wmax, eps=None, sve_result=None, use_positive_taus=True):
+    def __init__(
+        self,
+        beta,
+        wmax,
+        eps=None,
+        sve_result=None,
+        use_positive_taus=True,
+        *,
+        nthreads: Optional[int] = None,
+    ):
         """
         Create basis sets for fermion and boson and associated sampling objects.
         
@@ -58,17 +69,23 @@ class FiniteTempBasisSet:
             (0, β).  If `use_positive_taus=False`, the sampling points are
             unfolded: they lie in (-β/2, β/2] and come in pairs ±τ, plus β/2
             when their number is odd.
+        nthreads : int, optional
+            Number of worker threads to use when building the underlying bases
+            via ``spir_threadpool_new`` (must be in ``1..=1024``).  When
+            ``None`` (default), uses the serial entry points.
         """
         if sve_result is None:
             # Create bases by sve of the logistic kernel
-            self.basis_f, self.basis_b = finite_temp_bases(beta, wmax, eps)
+            self.basis_f, self.basis_b = finite_temp_bases(
+                beta, wmax, eps, nthreads=nthreads
+            )
         else:
             # Create bases using the given sve results
             self.basis_f = FiniteTempBasis(
-                "F", beta, wmax, eps, sve_result=sve_result
+                "F", beta, wmax, eps, sve_result=sve_result, nthreads=nthreads
             )
             self.basis_b = FiniteTempBasis(
-                "B", beta, wmax, eps, sve_result=sve_result
+                "B", beta, wmax, eps, sve_result=sve_result, nthreads=nthreads
             )
         
         # Tau sampling

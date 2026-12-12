@@ -7,6 +7,7 @@ SVE (Singular Value Expansion) functionality for SparseIR.
 This module provides Python wrappers for SVE computation and results.
 """
 import numbers
+from typing import Optional
 
 import numpy as np
 
@@ -22,6 +23,11 @@ from pylibsparseir.core import (
 )
 from .abstract import AbstractKernel
 from . import _util
+from ._threadpool import (
+    ThreadPool,
+    sve_result_new_threadpool,
+    validate_nthreads,
+)
 from .kernel import LogisticKernel, RegularizedBoseKernel
 
 
@@ -69,6 +75,8 @@ class SVEResult:
         cutoff: float = -1,
         n_sv: int = -1,
         work_dtype=None,
+        *,
+        nthreads: Optional[int] = None,
     ):
         """
         Compute SVE of the given kernel.
@@ -91,6 +99,11 @@ class SVEResult:
             ``"float64"``, ``"double"``) or ``float64x2`` (``"float64x2"``,
             ``"ddouble"``, or a NumPy dtype wider than 8 bytes).  Defaults to
             ``float64x2``.  It sets how many singular values are resolved.
+        nthreads : int, optional
+            Number of worker threads to use via ``spir_threadpool_new`` and
+            ``spir_sve_result_new_threadpool`` (must be in ``1..=1024``).
+            When ``None`` (default), uses the serial ``spir_sve_result_new``
+            entry point.
         """
         if not isinstance(kernel, (LogisticKernel, RegularizedBoseKernel)):
             raise TypeError(
@@ -108,13 +121,42 @@ class SVEResult:
         self._n_sv = n_sv
 
         twork = _resolve_work_dtype(work_dtype)
-        self._ptr = sve_result_new(
-            kernel._ptr,
-            eps,
-            cutoff=cutoff,
-            lmax=n_sv,
-            Twork=twork,
-        )
+        if nthreads is None:
+            self._ptr = sve_result_new(
+                kernel._ptr,
+                eps,
+                cutoff=cutoff,
+                lmax=n_sv,
+                Twork=twork,
+            )
+        else:
+            n = validate_nthreads(nthreads)
+            with ThreadPool(n) as pool:
+                self._ptr = sve_result_new_threadpool(
+                    kernel._ptr,
+                    eps,
+                    lmax=n_sv,
+                    twork=twork,
+                    pool=pool,
+                    nthreads=n,
+                )
+
+    @classmethod
+    def _from_ptr(
+        cls,
+        kernel: AbstractKernel,
+        eps: float,
+        cutoff: float,
+        n_sv: int,
+        ptr,
+    ):
+        obj = cls.__new__(cls)
+        obj._kernel = kernel
+        obj._eps = eps
+        obj._cutoff = cutoff
+        obj._n_sv = n_sv
+        obj._ptr = ptr
+        return obj
 
     def __len__(self):
         return sve_result_get_size(self._ptr)
@@ -135,6 +177,8 @@ def compute(
     eps=np.finfo(np.float64).eps,
     n_sv=-1,
     work_dtype=None,
+    *,
+    nthreads: Optional[int] = None,
 ):
     """Perform singular value expansion of a kernel.
 
@@ -165,6 +209,11 @@ def compute(
             Working data type used during the SVE / SVD computation. Accepts
             ``numpy.float64``, ``float``, or strings such as ``"float64"`` or
             ``"float64x2"``. Defaults to ``float64x2`` for maximal precision.
+        nthreads (int, optional):
+            Number of worker threads to use via ``spir_threadpool_new`` and
+            ``spir_sve_result_new_threadpool`` (must be in ``1..=1024``).
+            When ``None`` (default), uses the serial ``spir_sve_result_new``
+            entry point.
 
     Returns:
         An ``SVEResult`` containing the singular value expansion.
@@ -178,6 +227,7 @@ def compute(
         cutoff=-1,
         n_sv=n_sv,
         work_dtype=work_dtype,
+        nthreads=nthreads,
     )
 
 
