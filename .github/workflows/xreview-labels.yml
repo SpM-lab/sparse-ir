@@ -2,7 +2,7 @@
 # workflow in tensor4all/.github does it. A push makes the check red again until the new head is approved.
 name: xreview labels
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, synchronize, reopened, ready_for_review]
   pull_request_review:
     types: [submitted, dismissed]
@@ -12,7 +12,6 @@ permissions:
   contents: read
   issues: write
   pull-requests: write
-  checks: write
   statuses: write
 jobs:
   labels:
