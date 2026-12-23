@@ -7,7 +7,7 @@ requires-python = ">=3.10"
 dependencies = [
     "numpy",
     "scipy",
-    "pylibsparseir>=0.8.3,!=0.13.*,<0.16.0",
+    "pylibsparseir>=0.8.3,!=0.13.*,<0.17.0",
 ]
 authors = [
     {name = "SpM-lab"}
