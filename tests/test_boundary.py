@@ -149,9 +149,9 @@ def test_c_library_failure_surfaces_as_exception(bases):
     """A genuine C-level failure must raise, not return zeros.
 
     The DLR basis functions are not piecewise polynomials, so the C library
-    reports SPIR_NOT_SUPPORTED (-5) for their derivative.
+    reports SPIR_NOT_SUPPORTED (-5) for their derivative (0.8.3 reports -7).
     """
-    with pytest.raises(RuntimeError, match="-5"):
+    with pytest.raises(RuntimeError, match=r"(?<!\d)-[57](?!\d)"):
         DLR(bases["F"]).u.deriv()
 
 
