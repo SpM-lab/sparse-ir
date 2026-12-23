@@ -37,5 +37,6 @@ jobs:
       run: |
         set -euo pipefail
         python3 --version
-        conda build .conda --no-anaconda-upload --user SpM-lab -c spm-lab -c conda-forge --numpy 2.1
-        anaconda upload --user SpM-lab --skip-existing "$CONDA_PREFIX"/conda-bld/noarch/*.conda
+        conda build .conda --no-anaconda-upload --output-folder ./conda-bld -c spm-lab -c conda-forge --numpy 2.1
+        shopt -s failglob
+        conda run --no-capture-output -n base anaconda upload --user SpM-lab --skip-existing ./conda-bld/noarch/*.conda
