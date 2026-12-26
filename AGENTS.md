@@ -16,6 +16,23 @@ pitfalls, API and tutorial links), see [`doc/llms.txt`](doc/llms.txt). This
 file is the entry point for working *on* the repository; `CLAUDE.md` is a thin
 pointer to it.
 
+## Authoritative Rules
+
+The authoritative rule set for this project is
+[`tensor4all-agent-rules`](https://github.com/tensor4all/tensor4all-agent-rules),
+read with:
+
+```sh
+gh api repos/tensor4all/tensor4all-agent-rules/contents/rules/index.md -H 'Accept: application/vnd.github.raw'
+```
+
+This repository's governing language rule file is `python.md` (`rules/python.md`
+in `spm-agent-rules`; `tensor4all-agent-rules` does not yet have a separate
+Python rule file). Offline (no `gh`/network), the sibling checkout path
+(`../tensor4all-agent-rules/rules/index.md`) is the only alternative source. If
+the command fails, stop and say so — do not guess a rule or fall back to a stale
+local copy silently.
+
 ## Shared Rules
 
 Read the SpM-lab shared agent rules before making changes:
