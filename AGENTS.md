@@ -28,10 +28,14 @@ gh api repos/tensor4all/tensor4all-agent-rules/contents/rules/index.md -H 'Accep
 
 This repository's governing language rule file is `python.md` (`rules/python.md`
 in `spm-agent-rules`; `tensor4all-agent-rules` does not yet have a separate
-Python rule file). Offline (no `gh`/network), the sibling checkout path
-(`../tensor4all-agent-rules/rules/index.md`) is the only alternative source. If
-the command fails, stop and say so — do not guess a rule or fall back to a stale
-local copy silently.
+Python rule file).
+
+If the command fails (for example, no `gh` or no network), read the sibling
+checkouts instead: `../tensor4all-agent-rules/rules/index.md` for the shared
+rules and `../spm-agent-rules/rules/index.md` for the SpM-lab rules, including
+the language file. Say that you used a local copy, which may be stale. If a
+rule file you need is not available from either source, stop and say so; do not
+guess a rule.
 
 ## Shared Rules
 
@@ -76,4 +80,6 @@ and the `spm-lab` conda channel.
 
 Repository-local rules in `REPOSITORY_RULES.md` override the shared rules
 when they are more specific. Say so in the pull request when the override
-affects a review.
+affects a review. When `tensor4all-agent-rules` and `spm-agent-rules` disagree
+for this repository, the SpM-lab file wins — the repository's own canon wins
+over the shared rule set.
